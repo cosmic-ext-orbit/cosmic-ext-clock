@@ -25,7 +25,6 @@ use cosmic::cosmic_config;
 use cosmic::iced::futures::channel::mpsc::Sender;
 use cosmic::{
     Application, Core, Element, Theme,
-    app::context_drawer,
     cosmic_config::{
         Config, ConfigGet, ConfigSet, CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry,
     },
@@ -36,9 +35,7 @@ use cosmic::{
     },
     surface, theme,
     widget::{
-        self, RcElementWrapper,
-        about::About,
-        button, icon,
+        self, About, ContextDrawer, RcElementWrapper, about, button, context_drawer, icon,
         icon::from_name as symbolic,
         menu::{self, ItemHeight, ItemWidth, key_bind::KeyBind},
         nav_bar,
@@ -308,11 +305,11 @@ pub struct ClockApp {
 impl ClockApp {
     fn toggle_context_page(&mut self, page: ContextPage) {
         clear_collection_tile_hover(&mut self.hovered_collection_tile);
-        if self.core.window.show_context && self.context_page == page {
-            self.core.window.show_context = false;
+        if self.core.show_context() && self.context_page == page {
+            self.core.set_show_context(false);
         } else {
             self.context_page = page;
-            self.core.window.show_context = true;
+            self.core.set_show_context(true);
         }
     }
 
@@ -358,7 +355,7 @@ impl ClockApp {
         self.snoozed_alarm = None;
     }
 
-    fn settings_drawer(&self) -> context_drawer::ContextDrawer<'_, Message> {
+    fn settings_drawer(&self) -> ContextDrawer<'_, Message> {
         let theme_options = vec![fl!("match-desktop"), fl!("dark"), fl!("light")];
         let appearance = widget::settings::section()
             .title(fl!("settings-appearance"))
@@ -373,11 +370,10 @@ impl ClockApp {
             widget::button::standard(fl!("settings-reset-all")).on_press(Message::ResetAllSettings);
         let content: Element<'_, Message> =
             widget::settings::view_column(vec![appearance.into(), reset.into()]).into();
-        context_drawer::context_drawer(content, Message::ToggleSettings)
-            .title(fl!("settings-title"))
+        context_drawer(content, Message::ToggleSettings).title(fl!("settings-title"))
     }
 
-    fn city_picker_drawer(&self) -> context_drawer::ContextDrawer<'_, Message> {
+    fn city_picker_drawer(&self) -> ContextDrawer<'_, Message> {
         let filtered_cities = filtered_city_indices(&self.city_search);
         let mut cities = widget::list_column();
         for city_index in &filtered_cities {
@@ -409,7 +405,7 @@ impl ClockApp {
             .on_clear(Message::ClearCitySearch)
             .id(self.city_search_id.clone());
 
-        context_drawer::context_drawer(content, Message::CloseCityPicker)
+        context_drawer(content, Message::CloseCityPicker)
             .title(fl!("choose-city"))
             .header(search)
     }
@@ -1112,7 +1108,7 @@ impl Application for ClockApp {
     fn on_nav_select(&mut self, id: nav_bar::Id) -> cosmic::app::Task<Self::Message> {
         clear_collection_tile_hover(&mut self.hovered_collection_tile);
         if self.context_page == ContextPage::CityPicker {
-            self.core.window.show_context = false;
+            self.core.set_show_context(false);
             self.city_search.clear();
         }
         self.nav_model.activate(id);
@@ -1280,14 +1276,14 @@ impl Application for ClockApp {
                 clear_collection_tile_hover(&mut self.hovered_collection_tile);
                 self.editing_world_clock = None;
                 self.context_page = ContextPage::CityPicker;
-                self.core.window.show_context = true;
+                self.core.set_show_context(true);
                 self.city_search.clear();
                 return widget::text_input::focus(self.city_search_id.clone());
             }
             Message::CloseCityPicker => {
                 clear_collection_tile_hover(&mut self.hovered_collection_tile);
                 if self.context_page == ContextPage::CityPicker {
-                    self.core.window.show_context = false;
+                    self.core.set_show_context(false);
                 }
                 self.city_search.clear();
             }
@@ -1317,7 +1313,7 @@ impl Application for ClockApp {
                     clear_collection_tile_hover(&mut self.hovered_collection_tile);
                     self.editing_world_clock = Some(index);
                     if self.context_page == ContextPage::CityPicker {
-                        self.core.window.show_context = false;
+                        self.core.set_show_context(false);
                         self.city_search.clear();
                     }
                 }
@@ -1571,19 +1567,15 @@ impl Application for ClockApp {
         cosmic::app::Task::none()
     }
 
-    fn context_drawer(&self) -> Option<context_drawer::ContextDrawer<'_, Message>> {
-        if !self.core.window.show_context {
-            return None;
-        }
-        Some(match self.context_page {
-            ContextPage::About => context_drawer::about(
-                &self.about,
-                |url| Message::OpenUrl(url.to_owned()),
+    fn context_drawer(&self) -> ContextDrawer<'_, Message> {
+        match self.context_page {
+            ContextPage::About => context_drawer(
+                about(&self.about, |url| Message::OpenUrl(url.to_owned())),
                 Message::ToggleAbout,
             ),
             ContextPage::Settings => self.settings_drawer(),
             ContextPage::CityPicker => self.city_picker_drawer(),
-        })
+        }
     }
 
     fn header_start(&self) -> Vec<Element<'_, Message>> {
